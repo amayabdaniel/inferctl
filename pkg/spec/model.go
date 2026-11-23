@@ -24,10 +24,21 @@ type ModelSpec struct {
 	Security       SecuritySpec      `yaml:"security,omitempty"`
 }
 
+// ToolSpec previously carried a Schema string documented as a per-tool
+// JSON schema for the tool-call arguments, but the generated vLLM
+// Deployment never emitted tool wiring at all (0 references to Tools
+// under pkg/generate/), so an operator writing `schema: '{"type":
+// "object"}'` got a spec that validated and generated manifests that
+// ignored their schema. Removed 2026-11-23 in the class with 4d5fac0's
+// three ModelSpec deletions and 5ded82f's allowed_origins — same
+// shape every time: a declared-but-inert field quietly promising a
+// control the runtime does not perform. Honest re-introduction is
+// wiring tool-use into the generated Deployment (OpenAI-tool-call
+// shape vs runtime router is an ADR open question today), not
+// scaffolding the schema field again in advance.
 type ToolSpec struct {
 	Name     string `yaml:"name"`
 	Endpoint string `yaml:"endpoint,omitempty"`
-	Schema   string `yaml:"schema,omitempty"`
 }
 
 // ObservabilitySpec previously carried a Tracing bool alongside Metrics,

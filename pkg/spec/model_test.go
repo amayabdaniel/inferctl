@@ -113,7 +113,6 @@ tools:
   - name: search
     endpoint: http://search-api/v1/query
   - name: calculator
-    schema: '{"type": "object"}'
 `
 	path := writeTempFile(t, yaml)
 	spec, err := Load(path)
@@ -125,6 +124,43 @@ tools:
 	}
 	if spec.Tools[0].Name != "search" {
 		t.Errorf("expected tool name search, got %s", spec.Tools[0].Name)
+	}
+}
+
+// TestLoad_ToolSchemaIsRemovedAndFailsLoudly pins the 2026-11-23
+// deletion of ToolSpec.Schema. The field was declared with
+// yaml:"schema,omitempty" and tested by TestLoad_WithTools's
+// `schema: '{"type": "object"}'` fixture, but every consumer under
+// pkg/generate/ ignored ToolSpec entirely — tool-use wiring on the
+// vLLM Deployment was never emitted — so an operator writing
+// `schema:` under a tool entry got a spec that validated and
+// generated manifests that ignored their JSON schema. Same shape as
+// 4d5fac0's three ModelSpec deletions (Tracing + two LLM flags) and
+// 5ded82f's allowed_origins: an operator-facing name promising
+// behavior the runtime does not perform.
+//
+// Under strict decoding (Load uses KnownFields(true)) a stale
+// `schema:` now fails at parse with the field name in the error
+// message, so an operator migrating a config sees exactly which
+// line to delete. Pattern-mates
+// TestLoad_AllowedOriginsIsRemovedAndFailsLoudly for the sibling
+// class.
+func TestLoad_ToolSchemaIsRemovedAndFailsLoudly(t *testing.T) {
+	yaml := `
+name: agent
+model: qwen3:8b
+tools:
+  - name: search
+    endpoint: http://search-api/v1/query
+    schema: '{"type": "object"}'
+`
+	path := writeTempFile(t, yaml)
+	_, err := Load(path)
+	if err == nil {
+		t.Fatal("expected error for removed ToolSpec.Schema field, got nil — a silent accept would reopen the declared-but-inert class the deletion closed")
+	}
+	if !strings.Contains(err.Error(), "schema") {
+		t.Errorf("error must name the removed field so an operator can find their stale config; got: %v", err)
 	}
 }
 
