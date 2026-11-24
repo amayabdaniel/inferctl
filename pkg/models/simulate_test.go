@@ -286,4 +286,33 @@ func TestBytesForQuantization(t *testing.T) {
 	if b := bytesForQuantization("fp8"); b != 1.0 {
 		t.Errorf("expected 1.0 for fp8, got %f", b)
 	}
+	// SqueezeLLM is 3-bit (~0.375 bytes/param). Pinned explicitly
+	// because this scheme previously fell through to the fp16 default
+	// (sanitize allowed it, bytesForQuantization had no case), so
+	// Simulate reported a ~5x VRAM overestimate for squeezellm specs.
+	if b := bytesForQuantization("squeezellm"); b != 0.375 {
+		t.Errorf("expected 0.375 for squeezellm (3-bit), got %f", b)
+	}
+}
+
+// TestQuantizationBytes_HandlerAgreesWithMap is the handler-direction
+// drift guard for the single-source invariant: every scheme in
+// QuantizationBytes must round-trip through bytesForQuantization to the
+// map's value, not the fp16 fallback. If bytesForQuantization grows a
+// hardcoded override (or the fallback path accidentally shadows a map
+// hit), this test names the key whose value diverges.
+//
+// Silent-no-op floor: if QuantizationBytes is empty the loop body never
+// runs and every assertion vacuously passes. Fail loudly and with a
+// message distinguishable from the mismatch case.
+func TestQuantizationBytes_HandlerAgreesWithMap(t *testing.T) {
+	if len(QuantizationBytes) == 0 {
+		t.Fatal("QuantizationBytes is empty — handler drift guard would read green regardless of bytesForQuantization's behavior")
+	}
+	for q, want := range QuantizationBytes {
+		got := bytesForQuantization(q)
+		if got != want {
+			t.Errorf("bytesForQuantization(%q) = %v, want %v from QuantizationBytes[%q] — handler diverged from the single-source map", q, got, want, q)
+		}
+	}
 }

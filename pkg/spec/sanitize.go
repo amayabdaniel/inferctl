@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+
+	"github.com/amayabdaniel/inferctl/pkg/models"
 )
 
 var (
@@ -91,14 +93,13 @@ func validateModelRef(model string) error {
 	return nil
 }
 
+// validateQuantization accepts any quantization scheme listed in
+// models.QuantizationBytes (the canonical map that also drives VRAM
+// estimation). Keeping the allowlist in that one map prevents the
+// sanitize-allows-but-Simulate-silently-defaults-to-fp16 drift — see
+// the godoc on QuantizationBytes.
 func validateQuantization(q string) error {
-	allowed := map[string]bool{
-		"awq": true, "gptq": true, "squeezellm": true, "fp8": true,
-		"q4_0": true, "q4_1": true, "q4_k_m": true, "q4_k_s": true,
-		"q5_0": true, "q5_1": true, "q5_k_m": true, "q5_k_s": true,
-		"q8_0": true, "q6_k": true,
-	}
-	if !allowed[strings.ToLower(q)] {
+	if _, ok := models.QuantizationBytes[strings.ToLower(q)]; !ok {
 		return fmt.Errorf("unsupported quantization %q", q)
 	}
 	return nil

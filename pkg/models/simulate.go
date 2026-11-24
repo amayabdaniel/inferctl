@@ -221,21 +221,55 @@ func Simulate(input SimulationInput, gpu GPUSpec) SimulationResult {
 	return result
 }
 
+// FP16BytesPerParam is the bytes-per-parameter factor for an unquantized
+// model (empty Quantization string) and also the fallback returned by
+// bytesForQuantization for any string not in QuantizationBytes. Named
+// so the fallback path and the fp16-by-explicit-choice path produce
+// the same number without a magic literal in two places.
+const FP16BytesPerParam = 2.0
+
+// QuantizationBytes is the single source of truth for which quantization
+// strings inferctl supports AND how many bytes-per-parameter each one
+// consumes. Both bytesForQuantization (consumed by VRAM estimation in
+// Simulate) and spec.validateQuantization (the YAML-input allowlist)
+// read from this map. Adding a scheme here opts it into both sites by
+// construction; adding it to only one would reintroduce the
+// sanitize-allows-but-VRAM-defaults-to-fp16 drift that this map was
+// single-sourced to prevent (an earlier version carried squeezellm in
+// sanitize's allowlist with no byte-per-param case, so Simulate used
+// fp16's 2.0 — a ~5x VRAM overestimate for a 3-bit scheme — without
+// any surface-level error). The drift guard in simulate_test.go
+// iterates every key and asserts bytesForQuantization returns the
+// map's value, and spec/sanitize_test.go asserts validateQuantization
+// accepts every key — two tests guarding one invariant from both
+// directions.
+var QuantizationBytes = map[string]float64{
+	"awq":        0.5, // 4-bit
+	"gptq":       0.5, // 4-bit
+	"squeezellm": 0.375, // 3-bit
+	"fp8":        1.0,
+	"q4_0":       0.5,
+	"q4_1":       0.5,
+	"q4_k_m":     0.5,
+	"q4_k_s":     0.5,
+	"q5_0":       0.625,
+	"q5_1":       0.625,
+	"q5_k_m":     0.625,
+	"q5_k_s":     0.625,
+	"q6_k":       0.75,
+	"q8_0":       1.0,
+}
+
 func bytesForQuantization(q string) float64 {
-	switch q {
-	case "q4_0", "q4_1", "q4_k_m", "q4_k_s", "gptq", "awq":
-		return 0.5 // 4-bit = 0.5 bytes per param
-	case "q5_0", "q5_1", "q5_k_m", "q5_k_s":
-		return 0.625
-	case "q6_k":
-		return 0.75
-	case "q8_0", "fp8":
-		return 1.0
-	case "":
-		return 2.0 // FP16 default
-	default:
-		return 2.0
+	if b, ok := QuantizationBytes[q]; ok {
+		return b
 	}
+	// Empty (fp16-by-choice) and anything unknown fall through to the
+	// fp16 factor. Unknown strings cannot reach Simulate through
+	// spec.validateQuantization (the allowlist is this map's keys), but
+	// Simulate is exported and callable with any string, so keep the
+	// safe fallback here rather than panicking.
+	return FP16BytesPerParam
 }
 
 func generateRecommendation(r SimulationResult, gpu GPUSpec) string {

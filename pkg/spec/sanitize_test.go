@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/amayabdaniel/inferctl/pkg/models"
 )
 
 func TestSanitize_ValidSpec(t *testing.T) {
@@ -80,6 +82,30 @@ func TestSanitize_InvalidQuantization(t *testing.T) {
 	s := &ModelSpec{Name: "test-model", Model: "qwen3:8b", Quantization: "not-a-real-quant"}
 	if err := s.Sanitize(); err == nil {
 		t.Fatal("expected error for invalid quantization")
+	}
+}
+
+// TestSanitize_QuantizationAllowlistMirrorsModelsMap is the allowlist-
+// direction drift guard for the single-source invariant: every scheme
+// in models.QuantizationBytes must be accepted by Sanitize. A
+// sanitize-side allowlist that diverges from the map (the exact shape
+// that previously admitted squeezellm with no VRAM handler) fails this
+// test, naming the rejected key. Pair with
+// TestQuantizationBytes_HandlerAgreesWithMap in pkg/models, which
+// guards the other direction.
+//
+// Silent-no-op floor: an empty map would make the loop body never run
+// and every assertion vacuously pass. Fail loudly with a message
+// distinguishable from the mismatch case.
+func TestSanitize_QuantizationAllowlistMirrorsModelsMap(t *testing.T) {
+	if len(models.QuantizationBytes) == 0 {
+		t.Fatal("models.QuantizationBytes is empty — allowlist mirror guard would read green regardless of validateQuantization's behavior")
+	}
+	for q := range models.QuantizationBytes {
+		s := &ModelSpec{Name: "test-model", Model: "qwen3:8b", Quantization: q}
+		if err := s.Sanitize(); err != nil {
+			t.Errorf("Sanitize rejects quantization %q from models.QuantizationBytes: %v — sanitize allowlist diverged from the single-source map", q, err)
+		}
 	}
 }
 
