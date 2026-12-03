@@ -118,9 +118,8 @@ type VRAMBreakdown struct {
 
 // EstimateVRAMBreakdown applies the three heuristics from the constants
 // above. Pure function; unit-testable without a GPU or a Simulate call.
-// (Named "Breakdown" to avoid collision with the older
-// EstimateVRAM(modelName) helper in registry.go, which returns a single
-// scalar look-up-by-model — a different job.)
+// Callers that just need the total scalar read registry.KnownModels
+// directly for their entry.VRAM_GB field (see cmd/cost.go, cmd/info.go).
 func EstimateVRAMBreakdown(paramsB float64, contextLen int, quantization string) VRAMBreakdown {
 	weights := paramsB * bytesForQuantization(quantization)
 	kv := paramsB * KVCacheGBPerBParamsPer4K * (float64(contextLen) / 4096.0)

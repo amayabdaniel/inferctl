@@ -29,35 +29,6 @@ func TestLookupHuggingFace_Unknown(t *testing.T) {
 	}
 }
 
-func TestLookupOllama_Known(t *testing.T) {
-	got := LookupOllama("Qwen/Qwen3-8B")
-	if got != "qwen3:8b" {
-		t.Errorf("expected qwen3:8b, got %q", got)
-	}
-}
-
-func TestLookupOllama_Unknown(t *testing.T) {
-	got := LookupOllama("org/unknown-model")
-	if got != "org/unknown-model" {
-		t.Errorf("expected passthrough for unknown model, got %q", got)
-	}
-}
-
-func TestEstimateVRAM(t *testing.T) {
-	if v := EstimateVRAM("qwen3:8b"); v != 5.0 {
-		t.Errorf("expected 5.0 GB for qwen3:8b, got %f", v)
-	}
-	if v := EstimateVRAM("llama3.3:70b"); v != 44.0 {
-		t.Errorf("expected 44.0 GB for llama3.3:70b, got %f", v)
-	}
-	if v := EstimateVRAM("nomic-embed-text"); v != 0.5 {
-		t.Errorf("expected 0.5 GB for nomic-embed-text, got %f", v)
-	}
-	if v := EstimateVRAM("unknown"); v != 0 {
-		t.Errorf("expected 0 for unknown model, got %f", v)
-	}
-}
-
 func TestRegistryCompleteness(t *testing.T) {
 	// Every entry should have both Ollama and HuggingFace fields
 	for key, entry := range KnownModels {
@@ -73,16 +44,44 @@ func TestRegistryCompleteness(t *testing.T) {
 	}
 }
 
-func TestBidirectionalLookup(t *testing.T) {
-	// For every known model, Ollama → HF → Ollama should roundtrip
+// TestRegistrySelfConsistency replaces the prior TestBidirectionalLookup.
+// The roundtrip property it pinned — "Ollama → HF → Ollama works for every
+// known model" — survives as three field-level invariants on KnownModels
+// that do not call LookupOllama (which is gone, see commit body for the
+// no-production-caller evidence):
+//
+//  1. Self-key consistency: every map KEY equals its entry.Ollama. If this
+//     breaks, LookupHuggingFace cannot find the entry by its Ollama name.
+//  2. Forward roundtrip: LookupHuggingFace(key) equals entry.HuggingFace.
+//     This is the direction pkg/spec/model.go:173 depends on.
+//  3. HuggingFace uniqueness: no two entries share a HuggingFace value. The
+//     reverse direction (HF → Ollama) is still well-defined on the data,
+//     so if a caller ever needs it they can walk the map; this invariant
+//     is what made the deleted LookupOllama correct, and asserting it
+//     keeps the data honest independent of whether the function exists.
+func TestRegistrySelfConsistency(t *testing.T) {
+	// 1. Self-key consistency.
 	for key, entry := range KnownModels {
-		hf := LookupHuggingFace(key)
-		if hf != entry.HuggingFace {
-			t.Errorf("Ollama→HF failed for %q: got %q, want %q", key, hf, entry.HuggingFace)
+		if entry.Ollama != key {
+			t.Errorf("map key %q does not match entry.Ollama %q", key, entry.Ollama)
 		}
-		back := LookupOllama(hf)
-		if back != entry.Ollama {
-			t.Errorf("HF→Ollama roundtrip failed for %q: got %q, want %q", key, back, entry.Ollama)
+	}
+
+	// 2. Forward roundtrip through LookupHuggingFace (the live caller path).
+	for key, entry := range KnownModels {
+		if got := LookupHuggingFace(key); got != entry.HuggingFace {
+			t.Errorf("LookupHuggingFace(%q) = %q, want %q", key, got, entry.HuggingFace)
 		}
+	}
+
+	// 3. HuggingFace uniqueness — proves the reverse direction is well-
+	// defined on the data without calling it.
+	seen := make(map[string]string, len(KnownModels))
+	for key, entry := range KnownModels {
+		if other, dup := seen[entry.HuggingFace]; dup {
+			t.Errorf("HuggingFace %q shared by %q and %q — reverse direction ambiguous",
+				entry.HuggingFace, other, key)
+		}
+		seen[entry.HuggingFace] = key
 	}
 }

@@ -51,23 +51,3 @@ func LookupHuggingFace(ollamaName string) string {
 	}
 	return ollamaName
 }
-
-// LookupOllama converts a HuggingFace model ID to an Ollama name.
-// Returns the input unchanged if not found in the registry.
-func LookupOllama(hfName string) string {
-	for _, entry := range KnownModels {
-		if entry.HuggingFace == hfName {
-			return entry.Ollama
-		}
-	}
-	return hfName
-}
-
-// EstimateVRAM returns the estimated VRAM usage in GB for a model.
-// Returns 0 if the model is not in the registry.
-func EstimateVRAM(modelName string) float64 {
-	if entry, ok := KnownModels[modelName]; ok {
-		return entry.VRAM_GB
-	}
-	return 0
-}
