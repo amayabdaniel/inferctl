@@ -219,3 +219,45 @@ func writeTempFile(t *testing.T, content string) string {
 	}
 	return path
 }
+
+// TestLoad_RejectsEnvBlock_NoEnvSurfaceExists pins the mechanism that
+// actually refuses environment variables in a spec, now that the inert
+// reservedEnvVars allowlist is gone from sanitize.go. The allowlist
+// named PATH/HOME/USER/SHELL/LD_PRELOAD/LD_LIBRARY_PATH and had zero
+// readers: ModelSpec has no env field and inferctl emits no env into
+// any manifest, so the real control is Load's KnownFields(true), which
+// rejects the key outright.
+//
+// Both halves matter. The reserved name is rejected for the same reason
+// an innocuous one is — because there is no env surface at all, not
+// because the name is on a list — so the test asserts both, and the
+// error must name the field either way. If env support is ever added,
+// this test fails on the plain `env:` case and that failure is the
+// reminder to reintroduce the reserved-name check WITH a consumer in
+// Sanitize rather than as a map nothing calls.
+func TestLoad_RejectsEnvBlock_NoEnvSurfaceExists(t *testing.T) {
+	cases := map[string]string{
+		"reserved name": `
+name: test
+model: qwen3:8b
+env:
+  LD_PRELOAD: /tmp/evil.so
+`,
+		"innocuous name": `
+name: test
+model: qwen3:8b
+env:
+  MY_FLAG: "1"
+`,
+	}
+	for label, yaml := range cases {
+		path := writeTempFile(t, yaml)
+		_, err := Load(path)
+		if err == nil {
+			t.Fatalf("%s: a spec with an env block loaded without error — inferctl has no env surface, so this key must be refused at parse", label)
+		}
+		if !strings.Contains(err.Error(), "env") {
+			t.Errorf("%s: error must name the offending field; got: %v", label, err)
+		}
+	}
+}

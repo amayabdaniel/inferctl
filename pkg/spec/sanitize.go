@@ -17,13 +17,19 @@ var (
 
 	// shellInjectionChars that should never appear in model names or identifiers.
 	shellInjectionChars = regexp.MustCompile("[;|&`$(){}\\[\\]<>!]")
-
-	// reservedEnvVars that specs should not override.
-	reservedEnvVars = map[string]bool{
-		"PATH": true, "HOME": true, "USER": true, "SHELL": true,
-		"LD_PRELOAD": true, "LD_LIBRARY_PATH": true,
-	}
 )
+
+// A reservedEnvVars allowlist (PATH, HOME, USER, SHELL, LD_PRELOAD,
+// LD_LIBRARY_PATH) used to live here, commented "that specs should not
+// override". Nothing read it: ModelSpec has no env field, inferctl emits
+// no env into any manifest, and Load's KnownFields(true) refuses an
+// `env:` key at parse time -- so the surface the list guarded does not
+// exist, and the protection operators actually have is the strict
+// decoder, pinned by TestLoad_RejectsEnvBlock_NoEnvSurfaceExists in
+// model_test.go. Keeping the map would have been a guard that reads as
+// enforcement in review while enforcing nothing. If env support lands,
+// re-add the list WITH a validateEnv call in Sanitize and a test that
+// drives a reserved name through it; the list alone is not the control.
 
 // Sanitize performs deep validation and sanitization of a ModelSpec
 // beyond basic field validation. Catches security issues.
@@ -132,4 +138,3 @@ func validatePromptTemplate(tmpl string) error {
 	}
 	return nil
 }
-
