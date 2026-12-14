@@ -166,8 +166,23 @@ From a single `model.yaml`, inferctl produces:
 ## Tests
 
 ```bash
-make test    # 38 tests
+make test    # go test ./... -v -count=1
 make build   # builds to bin/inferctl
+```
+
+**77 top-level tests + 17 subtest leaves** across **4 packages with tests**
+(one package has none), 0 FAIL, 0 SKIP — measured 2026-12-14. The figure read
+"38 tests", which was stale by more than the suite's original size.
+
+Both numbers are given because they answer different questions and diverge as
+soon as a table test is added: 77 is what `--- PASS` reports at the top level,
+94 is the number of leaf assertions that actually ran. Reproduce rather than
+trust:
+
+```bash
+out=$(go test ./... -count=1 -v 2>&1)
+echo "top-level: $(echo "$out" | grep -c '^--- PASS')"
+echo "subtests:  $(echo "$out" | grep -cE '^    --- PASS')"
 ```
 
 ## License
