@@ -2,6 +2,8 @@ module github.com/amayabdaniel/inferctl
 
 go 1.22.0
 
+toolchain go1.27.5
+
 require (
 	github.com/spf13/cobra v1.8.1
 	gopkg.in/yaml.v3 v3.0.1
